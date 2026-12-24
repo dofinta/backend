@@ -1,0 +1,124 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : 'translator';
+    }
+
+    function hasRole(roles) {
+      return signedIn() && role() in roles;
+    }
+
+    function isSelf(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function canReadAny() {
+      return signedIn();
+    }
+
+    function isProjectMine() {
+      return signedIn() && (
+        ('managerId' in resource.data && resource.data.managerId == request.auth.uid)
+        || ('createdById' in resource.data && resource.data.createdById == request.auth.uid)
+        || ('teamMemberIds' in resource.data && resource.data.teamMemberIds is list && request.auth.uid in resource.data.teamMemberIds)
+      );
+    }
+
+    function isRecordMine() {
+      return signedIn() && (
+        ('createdById' in resource.data && resource.data.createdById == request.auth.uid)
+        || ('ownerId' in resource.data && resource.data.ownerId == request.auth.uid)
+        || ('uploadedById' in resource.data && resource.data.uploadedById == request.auth.uid)
+        || ('translatorId' in resource.data && resource.data.translatorId == request.auth.uid)
+        || ('assigneeId' in resource.data && resource.data.assigneeId == request.auth.uid)
+        || ('reviewerId' in resource.data && resource.data.reviewerId == request.auth.uid)
+        || ('submittedById' in resource.data && resource.data.submittedById == request.auth.uid)
+        || ('userId' in resource.data && resource.data.userId == request.auth.uid)
+      );
+    }
+
+    function isRelatedToMyProject() {
+      return signedIn()
+        && 'projectId' in resource.data
+        && resource.data.projectId != null
+        && exists(/databases/$(database)/documents/projects/$(resource.data.projectId))
+        && (
+          ('managerId' in get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data
+            && get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.managerId == request.auth.uid)
+          || ('createdById' in get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data
+            && get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.createdById == request.auth.uid)
+          || ('teamMemberIds' in get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data
+            && get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.teamMemberIds is list
+            && request.auth.uid in get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.teamMemberIds)
+        );
+    }
+
+    match /users/{userId} {
+      allow read: if canReadAny();
+      allow create: if signedIn()
+        && ((userId == request.auth.uid && request.resource.data.role == 'translator') || hasRole(['administrator']));
+      allow update: if hasRole(['administrator'])
+        || (isSelf(userId) && request.resource.data.role == resource.data.role && request.resource.data.status == resource.data.status);
+      allow delete: if hasRole(['administrator']);
+    }
+
+    match /projects/{id} {
+      allow read: if canReadAny();
+      allow create: if signedIn();
+      allow update, delete: if hasRole(['administrator', 'project_manager']);
+    }
+
+    match /media/{id} {
+      allow read: if canReadAny();
+      allow create: if signedIn();
+      allow update, delete: if hasRole(['administrator', 'project_manager', 'production']);
+    }
+
+    match /translations/{id} {
+      allow read: if canReadAny();
+      allow create, update, delete: if hasRole(['administrator', 'project_manager', 'translator']);
+    }
+
+    match /subtitles/{id} {
+      allow read: if canReadAny();
+      allow create, update, delete: if hasRole(['administrator', 'project_manager', 'translator']);
+    }
+
+    match /dubbing/{id} {
+      allow read: if canReadAny();
+      allow create: if signedIn();
+      allow update, delete: if hasRole(['administrator', 'project_manager', 'production']);
+    }
+
+    match /reviews/{id} {
+      allow read: if canReadAny();
+      allow create: if signedIn();
+      allow update, delete: if hasRole(['administrator', 'project_manager', 'reviewer']);
+    }
+
+    match /deliveries/{id} {
+      allow read: if canReadAny();
+      allow create: if signedIn();
+      allow update, delete: if hasRole(['administrator', 'project_manager', 'production']);
+    }
+
+    match /activity/{id} {
+      allow read: if canReadAny();
+      allow create: if signedIn() && (request.resource.data.userId == request.auth.uid || hasRole(['administrator']));
+      allow update, delete: if hasRole(['administrator']);
+    }
+
+    match /notifications/{id} {
+      allow read, update, delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
+    }
+  }
+}
