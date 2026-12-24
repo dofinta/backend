@@ -49,7 +49,7 @@ export default function LoginPage() {
     <div className="flex min-h-screen bg-base">
       <div className="hidden w-1/2 flex-col justify-between bg-sidebar p-12 lg:flex">
         <div className="flex items-center gap-3">
-          <a href="https://dofinta.net" target="_blank" rel="noopener noreferrer" aria-label="Visit Dofinta">
+          <a href="https://dofinta.net" aria-label="Visit Dofinta">
             <img src={logo} alt="Dofinta" className="h-10 max-w-[180px] object-contain" />
           </a>
         </div>
